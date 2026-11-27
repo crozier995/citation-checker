@@ -30,9 +30,11 @@ const references = byId('references');
 const body = byId('body-text');
 const checkClaim = byId('check-claim');
 const resultContent = byId('result-content');
+const reportGuide = byId('report-guide');
 const reportIndex = byId('report-index');
 const indexHeading = reportIndex.querySelector('summary');
 const indexList = byId('report-index-list');
+const readingContext = byId('report-context-content');
 const compactReport = window.matchMedia('(max-width: 820px)');
 const initialResults = resultContent.firstElementChild.cloneNode(true);
 const exportActions = byId('export-actions');
@@ -44,6 +46,10 @@ let busy = false;
 let failed = false;
 let modelEnabled = null;
 let processingMode = null;
+let readingItems = [];
+let readingPosition = -1;
+let selectedScrollTop = null;
+let readingFrame = 0;
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -168,6 +174,7 @@ function messageState(title, message, loading = false) {
   if (loading) {
     const spinner = element('span', 'spinner');
     spinner.setAttribute('aria-hidden', 'true');
+    spinner.append(element('span', 'spinner-page', '[ ]'));
     section.append(spinner);
   }
   section.append(element('h3', '', title), element('p', '', message));
@@ -275,7 +282,7 @@ function reportMetrics(data) {
   let review = 0;
   for (const item of data.items) {
     const status = claimStatus(item, data.llm_enabled);
-    const flagged = status === 'partially_supported' || status === 'not_supported';
+    const flagged = needsClaimReview(status);
     if (status === 'not_checked') unchecked++;
     else if (status === 'uncertain') insufficient++;
     else assessed++;
@@ -298,6 +305,26 @@ function verificationTime(value) {
   const date = value && new Date(value);
   if (!date || !Number.isFinite(date.getTime())) return '未记录';
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function renderReportSources(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const names = [item.best_match?.source].flat().filter(Boolean).map(sourceName);
+    for (const name of new Set(names)) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const list = byId('report-source-list');
+  list.replaceChildren();
+  for (const [name, count] of [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+    const row = element('li');
+    const track = element('span', 'source-track');
+    track.setAttribute('aria-hidden', 'true');
+    track.style.setProperty('--coverage', `${100 * count / items.length}%`);
+    row.append(element('span', '', name), track, element('span', 'source-count', `${count} 条`));
+    list.append(row);
+  }
+  byId('report-source-note').textContent = `共 ${items.length} 条引文，同一条可由多个索引收录。`;
+  byId('report-sources').hidden = !counts.size;
 }
 
 function renderReport(data, mode) {
@@ -324,20 +351,38 @@ function renderReport(data, mode) {
   const list = element('ol', 'item-list');
   list.setAttribute('aria-label', '逐条核验结果');
   const links = [];
+  readingItems = [];
   for (const [position, item] of data.items.entries()) {
     const claim = claimStatus(item, data.llm_enabled);
     const row = renderItem(item, claim);
     row.id = `citation-result-${position + 1}`;
     row.tabIndex = -1;
     list.append(row);
-    links.push(renderIndexEntry(item, claim, row.id));
+    const entry = renderIndexEntry(item, claim, row.id);
+    links.push(entry);
+    readingItems.push({ item, claim, row, button: entry.firstElementChild });
   }
   resultContent.replaceChildren(overview, list);
   indexList.replaceChildren(...links);
+  reportGuide.classList.toggle('short-directory', data.items.length <= 3);
+  renderReportSources(data.items);
   indexList.scrollTop = 0;
   byId('report-index-count').textContent = `${data.items.length} 条 · ${stats.review} 条需复核`;
   if (reportIndex.hidden) reportIndex.open = !compactReport.matches;
   reportIndex.hidden = false;
+  reportGuide.hidden = false;
+  readingPosition = -1;
+  selectedScrollTop = null;
+  updateReadingPosition();
+}
+
+function referenceTitle(item) {
+  return item.best_match?.title || item.parsed?.title
+    || item.raw.replace(REFERENCE_PREFIX, '').trim() || '参考文献';
+}
+
+function needsClaimReview(status) {
+  return status === 'partially_supported' || status === 'not_supported';
 }
 
 function renderIndexEntry(item, claim, target) {
@@ -345,16 +390,120 @@ function renderIndexEntry(item, claim, target) {
   const button = element('button', 'report-index-link');
   button.type = 'button';
   button.setAttribute('aria-controls', target);
-  const title = item.best_match?.title || item.parsed?.title
-    || item.raw.replace(REFERENCE_PREFIX, '').trim() || '参考文献';
+  const title = referenceTitle(item);
   const label = element('span', 'report-index-title', title);
   label.title = title;
-  const claimNeedsReview = item.verification_status === 'verified'
-    && (claim === 'partially_supported' || claim === 'not_supported');
+  const claimNeedsReview = item.verification_status === 'verified' && needsClaimReview(claim);
   const chip = claimNeedsReview ? statusChip(claim, CLAIM) : statusChip(item.verification_status, VERDICT);
   button.append(element('span', 'report-index-number', `[${item.index}]`), label, chip);
   entry.append(button);
   return entry;
+}
+
+function renderReadingContext({ item, claim, row }) {
+  const match = item.best_match;
+  const verdict = item.verification_status;
+  const current = element('div', 'report-context-current');
+  current.dataset.status = verdict === 'verified' && needsClaimReview(claim) ? claim : verdict;
+  const info = element('div');
+  const statuses = element('div', 'item-status');
+  statuses.append(statusChip(verdict, VERDICT));
+  if (needsClaimReview(claim)) statuses.append(statusChip(claim, CLAIM));
+  const title = referenceTitle(item);
+  const name = element('p', 'report-context-title', title);
+  name.title = title;
+  info.append(statuses, name);
+  current.append(element('span', 'report-context-number', `[${item.index}]`), info);
+  readingContext.replaceChildren(current);
+
+  const authors = match?.authors || [];
+  const author = authors.length > 1 ? `${authors[0]} 等` : authors[0];
+  const sources = [match?.source].flat().filter(Boolean).map(sourceName).join('、');
+  const facts = [author, match?.year, sources].filter(Boolean);
+  if (facts.length) readingContext.append(element('p', 'report-context-meta', facts.join(' · ')));
+  const note = {
+    not_found: '公开索引未找到可靠匹配，可用原题名和作者向出版方核对。',
+    metadata_mismatch: '对照原始引文与索引记录，核对报告列出的差异。',
+    manual_review: '核对原始引文的题名、作者或 DOI，再确认候选记录。',
+    retracted: '来源记录标记该文献已撤稿，可查阅撤稿公告。',
+    error: '索引核验未完成，可稍后重试或用 DOI 查询。',
+  }[verdict];
+  if (note) readingContext.append(element('p', 'report-context-note', note));
+
+  const actions = element('div', 'report-context-actions');
+  const retractionLink = (match?.retraction_links || []).map((value) => urlLink(value, '查看撤稿记录')).find(Boolean);
+  const doi = doiUrl(match?.doi);
+  const sourceLinks = match ? [
+    [match.url, '打开来源'],
+    ...[...(item.source_links || []), ...(match.source_links || [])].map((value) => [value, '打开来源']),
+    [doi, '打开 DOI'],
+  ] : [];
+  const sourceLink = retractionLink || sourceLinks.map(([value, label]) => urlLink(value, label)).find(Boolean);
+  if (sourceLink) actions.append(sourceLink);
+  if (doi) {
+    const copy = element('button', 'text-button', '复制 DOI');
+    copy.type = 'button';
+    copy.addEventListener('click', () => void copyText(match.doi, copy));
+    actions.append(copy);
+  }
+  const candidates = row.querySelector('.report-context-candidates');
+  if (candidates && verdict !== 'verified') {
+    const review = element('button', 'text-button', candidates.firstElementChild.textContent);
+    review.type = 'button';
+    review.addEventListener('click', () => {
+      candidates.open = true;
+      candidates.firstElementChild.focus({ preventScroll: true });
+      candidates.scrollIntoView({ block: 'start' });
+      selectedScrollTop = window.scrollY;
+    });
+    actions.append(review);
+  }
+  if (actions.childElementCount) readingContext.append(actions);
+  if (item.claim?.context) {
+    const excerpt = element('div', 'report-context-excerpt');
+    excerpt.append(element('span', '', '正文原句'), element('p', '', item.claim.context));
+    readingContext.append(excerpt);
+  }
+}
+
+function revealCurrentIndex() {
+  const button = readingItems[readingPosition]?.button;
+  if (!button || !reportIndex.open) return;
+  const bounds = button.getBoundingClientRect();
+  const listBounds = indexList.getBoundingClientRect();
+  if (bounds.top < listBounds.top) indexList.scrollTop += bounds.top - listBounds.top - 5;
+  else if (bounds.bottom > listBounds.bottom) indexList.scrollTop += bounds.bottom - listBounds.bottom + 5;
+}
+
+function setReadingPosition(position) {
+  if (position === readingPosition || !readingItems[position]) return;
+  readingItems[readingPosition]?.button.removeAttribute('aria-current');
+  readingPosition = position;
+  const entry = readingItems[position];
+  entry.button.setAttribute('aria-current', 'true');
+  if (!compactReport.matches) renderReadingContext(entry);
+  revealCurrentIndex();
+}
+
+function updateReadingPosition() {
+  if (!readingItems.length) return;
+  const scrollTop = window.scrollY;
+  if (selectedScrollTop !== null && Math.abs(scrollTop - selectedScrollTop) <= 1) return;
+  selectedScrollTop = null;
+  const viewport = document.documentElement.clientHeight;
+  const readingLine = Math.min(245, viewport * .27);
+  const atBottom = scrollTop > 0 && scrollTop + viewport >= document.documentElement.scrollHeight - 2;
+  const position = atBottom ? readingItems.length - 1
+    : readingItems.findLastIndex(({ row }) => row.getBoundingClientRect().top <= readingLine);
+  setReadingPosition(Math.max(0, position));
+}
+
+function scheduleReadingPosition() {
+  if (!readingItems.length || readingFrame) return;
+  readingFrame = window.requestAnimationFrame(() => {
+    readingFrame = 0;
+    updateReadingPosition();
+  });
 }
 
 function renderItem(item, assessedStatus) {
@@ -379,10 +528,16 @@ function renderItem(item, assessedStatus) {
   if (item.note) row.append(element('p', 'notice', item.note));
   for (const warning of item.source_warnings || item.warnings || []) row.append(element('p', 'warning', warning));
   const alternatives = (item.candidates || []).filter((candidate) => !sameMatch(candidate, match));
-  if (match) row.append(details('原始引文', element('p', 'raw-reference', item.raw)));
-  if (alternatives.length) row.append(renderCandidates(alternatives));
-  if (item.parsed) row.append(renderParsed(item.parsed));
-  if (match?.abstract && !claim?.context) row.append(renderAbstract(match.abstract));
+  const detailLinks = element('div', 'reference-details');
+  if (match) detailLinks.append(details('原始引文', element('p', 'raw-reference', item.raw)));
+  if (alternatives.length) {
+    const candidates = renderCandidates(alternatives);
+    candidates.classList.add('report-context-candidates');
+    detailLinks.append(candidates);
+  }
+  if (item.parsed) detailLinks.append(renderParsed(item.parsed));
+  if (match?.abstract && !claim?.context) detailLinks.append(renderAbstract(match.abstract));
+  if (detailLinks.childElementCount) row.append(detailLinks);
   return row;
 }
 
@@ -582,8 +737,13 @@ byId('clear-button').addEventListener('click', () => {
   submitted = '';
   failed = false;
   exportActions.hidden = true;
+  reportGuide.hidden = true;
   reportIndex.hidden = true;
   indexList.replaceChildren();
+  readingContext.replaceChildren();
+  readingItems = [];
+  readingPosition = -1;
+  selectedScrollTop = null;
   resultContent.replaceChildren(initialResults.cloneNode(true));
   screenStatus.textContent = '已清空核验材料和报告。';
   updateInput();
@@ -594,14 +754,22 @@ resultContent.addEventListener('click', (event) => {
 });
 indexList.addEventListener('click', (event) => {
   const button = event.target.closest('.report-index-link');
-  const row = button && byId(button.getAttribute('aria-controls'));
-  if (!row) return;
+  const position = readingItems.findIndex((entry) => entry.button === button);
+  if (position < 0) return;
+  const { row } = readingItems[position];
   if (compactReport.matches) reportIndex.open = false;
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block: 'start' });
+  selectedScrollTop = window.scrollY;
+  setReadingPosition(position);
 });
+reportIndex.addEventListener('toggle', revealCurrentIndex);
+window.addEventListener('scroll', scheduleReadingPosition, { passive: true });
+window.addEventListener('resize', scheduleReadingPosition);
 compactReport.addEventListener('change', ({ matches }) => {
+  if (reportIndex.hidden) return;
   reportIndex.open = !matches;
+  if (!matches && readingItems[readingPosition]) renderReadingContext(readingItems[readingPosition]);
 });
 byId('copy-report').addEventListener('click', (event) => {
   if (report) void copyText(markdownReport(report, reportMode), event.currentTarget);

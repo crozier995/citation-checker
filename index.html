@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#e5ebef">
   <meta name="description" content="逐条核对参考文献的书目信息和撤稿记录，查看公开学术索引与摘要证据。">
   <title>引文核验 · Citation Checker</title>
-  <link rel="stylesheet" href="./styles.css?v=9ad74894e4f2">
-  <link rel="stylesheet" href="./report-nav.css?v=b690f17214cb">
+  <link rel="stylesheet" href="./styles.css?v=0a3b52968ba6">
+  <link rel="stylesheet" href="./report-nav.css?v=90bf8b737aab">
   <script src="./transport.js?v=a797df57b633" data-engine="browser" defer></script>
-  <script src="./app.js?v=bcec70f3d7c3" defer></script>
+  <script src="./app.js?v=b5e27db3badb" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -77,15 +77,26 @@
           </div>
         </form>
       </section>
-        <details class="panel report-index" id="report-index" hidden>
-          <summary class="report-index-heading">
-            <span>文献目录</span>
-            <span id="report-index-count"></span>
-          </summary>
-          <nav aria-label="核验报告文献目录">
-            <ul class="report-index-list" id="report-index-list"></ul>
-          </nav>
-        </details>
+        <div class="report-guide" id="report-guide" hidden>
+          <details class="panel report-index" id="report-index" hidden>
+            <summary class="report-index-heading">
+              <span>文献目录</span>
+              <span id="report-index-count"></span>
+            </summary>
+            <nav aria-label="核验报告文献目录">
+              <ul class="report-index-list" id="report-index-list"></ul>
+            </nav>
+          </details>
+          <section class="panel report-context" aria-labelledby="report-context-heading">
+            <h2 id="report-context-heading">当前文献</h2>
+            <div id="report-context-content"></div>
+          </section>
+          <section class="report-sources" id="report-sources" aria-labelledby="report-sources-heading" hidden>
+            <h2 id="report-sources-heading">匹配记录来源</h2>
+            <ul id="report-source-list"></ul>
+            <p id="report-source-note"></p>
+          </section>
+        </div>
       </div>
 
       <section class="panel result-panel" id="results" aria-labelledby="results-heading" aria-busy="false">
