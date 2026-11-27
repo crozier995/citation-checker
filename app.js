@@ -172,9 +172,13 @@ function setBusy(value) {
 function messageState(title, message, loading = false) {
   const section = element('div', 'empty-state');
   if (loading) {
-    const spinner = element('span', 'spinner');
-    spinner.setAttribute('aria-hidden', 'true');
-    section.append(spinner);
+    section.append(byId('loading-orbit').content.cloneNode(true));
+    const firstFrame = section.querySelector('.loading-lens');
+    const movingLens = firstFrame.cloneNode(false);
+    movingLens.src = byId('lens-motion-source').href;
+    movingLens.decode().then(() => {
+      if (firstFrame.isConnected) firstFrame.replaceWith(movingLens);
+    }).catch(() => { /* The inline first frame stays visible when the animation is unavailable. */ });
   }
   section.append(element('h3', '', title), element('p', '', message));
   resultContent.replaceChildren(section);

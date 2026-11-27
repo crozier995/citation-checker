@@ -239,8 +239,8 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
   border-color: #cedae1;
   outline: 1px dashed #c4d3df;
   outline-offset: -10px;
-  background: url('./citation-lens.webp') center / 95px auto no-repeat;
 }
+.loading-lens { position: absolute; inset: 0; margin: auto; width: 95px; height: 95px; }
 .report-overview { padding: 17px 22px 14px; background: #eef3f7; border-bottom: 1px solid var(--border); }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .metric { min-width: 0; padding: 9px 10px; border: 1px solid #d7e1e7; border-radius: 6px; background: #fbfcfd; }
