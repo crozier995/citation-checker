@@ -174,7 +174,6 @@ function messageState(title, message, loading = false) {
   if (loading) {
     const spinner = element('span', 'spinner');
     spinner.setAttribute('aria-hidden', 'true');
-    spinner.append(element('span', 'spinner-page', '[ ]'));
     section.append(spinner);
   }
   section.append(element('h3', '', title), element('p', '', message));

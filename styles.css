@@ -171,7 +171,7 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
 @property --spinner-sweep { syntax: '<angle>'; inherits: false; initial-value: 74deg; }
 .spinner {
   --spinner-weight: 2px;
-  --spinner-tip-size: 1.8px;
+  --spinner-tip-size: calc(var(--spinner-weight) / 2);
   --spinner-tip: #ffd0aa;
   position: relative;
   display: inline-block;
@@ -229,57 +229,17 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
   --spinner-weight: 2.5px;
   --spinner-tip-size: 3.4px;
   --spinner-tip: var(--accent);
-  width: 88px;
-  height: 88px;
-  margin-bottom: 7px;
+  width: 124px;
+  height: 124px;
+  margin-bottom: 8px;
   color: var(--primary);
-}
-.empty-state .spinner::before {
-  outline: 1px dashed #c4d3df;
-  outline-offset: -8px;
   background: radial-gradient(circle, #f9fcfe 25%, #e0e9f0 100%);
 }
-.spinner-page {
-  position: absolute;
-  inset: 0;
-  width: 30px;
-  height: 38px;
-  margin: auto;
-  padding: 3px 5px;
-  border: 1px solid #afbecb;
-  border-radius: 3px;
-  background: #fffdf8;
-  box-shadow: 0 3px 7px #2848611f;
-  color: var(--accent);
-  font: 700 12px/1.05 var(--serif);
-  text-align: left;
-  transform: rotate(-9deg);
-}
-.spinner-page::before, .spinner-page::after {
-  position: absolute;
-  left: 5px;
-  content: '';
-}
-.spinner-page::before {
-  top: 17px;
-  width: 17px;
-  height: 1px;
-  background: #879dad;
-  box-shadow: 0 5px #879dad, 0 10px #acbbc7;
-}
-.spinner-page::after {
-  top: 9px;
-  right: 5px;
-  height: 1px;
-  background: #bd694a;
-  box-shadow: 0 0 4px 1px #bd694a50;
-  animation: search-scan 1.9s ease-in-out infinite;
-}
-@keyframes search-scan {
-  0%, 100% { opacity: 0; transform: translateY(0); }
-  20% { opacity: .75; }
-  65% { opacity: .65; }
-  85%, 99% { opacity: 0; transform: translateY(20px); }
+.empty-state .spinner::before {
+  border-color: #cedae1;
+  outline: 1px dashed #c4d3df;
+  outline-offset: -10px;
+  background: url('./citation-lens.webp') center / 95px auto no-repeat;
 }
 .report-overview { padding: 17px 22px 14px; background: #eef3f7; border-bottom: 1px solid var(--border); }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
