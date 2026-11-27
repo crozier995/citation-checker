@@ -36,6 +36,7 @@ SOURCE_NAMES = {
     "openaire": "OpenAIRE",
     "doaj": "DOAJ",
     "acl": "ACL Anthology",
+    "ml_anthology": "ML Anthology",
     "semantic_scholar": "Semantic Scholar",
 }
 ROWS = 5
@@ -51,7 +52,7 @@ _crossref_gates = WeakKeyDictionary()
 
 
 def enabled_sources() -> list[str]:
-    sources = ["crossref", "openalex", "datacite", "europe_pmc", "openaire", "doaj", "acl"]
+    sources = ["crossref", "openalex", "datacite", "europe_pmc", "openaire", "doaj", "acl", "ml_anthology"]
     if os.getenv("ENABLE_SEMANTIC_SCHOLAR", "").lower() in {"true", "1", "yes"}:
         sources.append("semantic_scholar")
     return sources
@@ -559,7 +560,7 @@ def _has_confirmed_record(records, parsed):
 
 async def search(client: httpx.AsyncClient, raw: str, parsed: dict) -> tuple[list[dict], list[str], int]:
     """Return candidates, source warnings, and the number of successful lookups."""
-    from . import acl_catalog
+    from . import acl_catalog, ml_catalog
 
     title = " ".join(_text(parsed.get("title")).split())[:350]
     doi = _doi(parsed.get("doi"))
@@ -597,7 +598,8 @@ async def search(client: httpx.AsyncClient, raw: str, parsed: dict) -> tuple[lis
 
     async def lookup(searches):
         return await asyncio.gather(*(
-            _from_source(name, searcher, client, query, title, doi, identifier=f"{pmid or ''}/{pmcid or ''}/{acl_id or ''}")
+            _from_source(name, searcher, client, query, title, doi,
+                         identifier=f"{pmid or ''}/{pmcid or ''}/{acl_id or ''}")
             for name, searcher in searches
         ))
 
@@ -610,15 +612,20 @@ async def search(client: httpx.AsyncClient, raw: str, parsed: dict) -> tuple[lis
         results.extend(await lookup([("datacite", _datacite_search)]))
         candidates = [candidate for records, _ in results for candidate in records]
         confirmed = _has_confirmed_record(candidates, evidence)
+    extra = []
     if not confirmed:
-        extra = []
         if title or doi:
             extra.append(("doaj", _doaj_search))
             if not (pmid or pmcid):
                 extra.append(("europe_pmc", _europe_pmc_search))
         if title or (doi and not any(char in doi for char in ",|")) or pmid or pmcid:
             extra.append(("openaire", partial(_openaire_search, pmid=pmid, pmcid=pmcid)))
-        results.extend(await lookup(extra))
-        candidates = [candidate for records, _ in results for candidate in records]
+    if title and (year := ml_catalog.eligible_year(parsed)) and not any(
+        ml_catalog.proceedings_url(record.get("url"), year) and _title_key(record["title"]) == _title_key(title)
+        for record in candidates
+    ):
+        extra.append(("ml_anthology", partial(ml_catalog.search, year=year)))
+    results.extend(await lookup(extra))
+    candidates = [candidate for records, _ in results for candidate in records]
     warnings = [warning for _, warning in results if warning]
     return candidates, warnings, len(results) - len(warnings)

@@ -23,7 +23,7 @@ const REFERENCE_PREFIX = /^\s*(?:[\[［【]\p{Nd}{1,6}[\]］】]|[（(]\p{Nd}{1,
 const SOURCE = {
   crossref: 'Crossref', openalex: 'OpenAlex', arxiv: 'arXiv', datacite: 'DataCite',
   semantic_scholar: 'Semantic Scholar', acl: 'ACL Anthology', europe_pmc: 'Europe PMC',
-  doaj: 'DOAJ', openaire: 'OpenAIRE',
+  doaj: 'DOAJ', openaire: 'OpenAIRE', ml_anthology: 'ML Anthology',
 };
 const byId = (id) => document.getElementById(id);
 const form = byId('verify-form');

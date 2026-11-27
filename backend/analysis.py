@@ -29,6 +29,7 @@ NAME_TRANSLITERATION = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ð": "d"
 APA_YEAR = re.compile(r"\(((?:18|19|20)\d{2})[a-z]?\)\s*[.．]?\s*", re.I)
 APA_AUTHOR = re.compile(r"(?:^\s*&?\s*|,\s*&?\s*)([^,]+?),\s*((?:[A-Z]\.\s*(?:-\s*)?)+)")
 GB_TYPE = re.compile(r"\[(J|C|D|M|R|P|N|S|G|K|O|A|B|Z|DS|CP|EB|DB|CM)(?:/[A-Z]{2})?\]", re.I)
+GB_CONFERENCE_YEAR = re.compile(r"[,;，；.。．]\s*((?:18|19|20)\d{2})[a-z]?(?=\s*(?:[:：,，;；.。．(\[]|$))", re.I)
 CJK = re.compile(r"[\u3400-\u9fff]")
 REFERENCE_PREFIX = re.compile(r"^(?:[\[［【]\s*(\d{1,6})\s*[\]］】]|[(（]\s*(\d{1,6})\s*[)）]|(\d{1,6})[.．、)）](?!\d))\s*")
 REFERENCE_HEADING = re.compile(r"^(?:参考文献|参考资料|references|bibliography|works cited)\s*[:：]?\s*$", re.I)
@@ -43,7 +44,7 @@ NBIB_TAG = re.compile(r"^([A-Z]{2,4})[ \t]*-[ \t]+(.*)$")
 NBIB_METADATA = {"PMID", "TI", "FAU", "AU", "CN", "DP", "JT", "TA", "AID", "LID", "PMC"}
 IDENTIFIER_LINE = re.compile(r"^(?:doi|arxiv|pmid|pmcid|acl(?:\s+anthology)?(?:\s+id)?)\s*:", re.I)
 FIELD_SEPARATOR = re.compile(r"(?<!\b[A-Z])[.!?](?:\s+|$)|[。！？．]|(?<=[\u3400-\u9fff])\.(?=\S)")
-NAMES_LAST_FIRST = re.compile(r"^([^\W\d_][\w’'.-]*(?:\s+[^\W\d_][\w’'.-]*)*?)\s+([A-Z]{1,3})$")
+NAMES_LAST_FIRST = re.compile(r"^([^\W\d_][\w’'.-]*(?:\s+[^\W\d_][\w’'.-]*)*?)\s+([A-Z](?: ?[A-Z]){0,2})$")
 VENUE_DATE = re.compile(r"\s*[,;.]?\s+(?:18|19|20)\d{2}[a-z]?(?=[\s,;:.()]|$)", re.I)
 BIB_ACCENTS = {"'": "\u0301", "\x60": "\u0300", '"': "\u0308", "~": "\u0303", "^": "\u0302", "c": "\u0327", "v": "\u030c", "=": "\u0304"}
 MARKER_RANGE = r"\d{1,6}(?:\s*[-–—－]\s*\d{1,6})?"
@@ -199,7 +200,7 @@ def _listed_authors(value):
         part = part.strip(" .")
         if part:
             vancouver = NAMES_LAST_FIRST.fullmatch(part)
-            authors.append(f"{vancouver[1]}, {' '.join(vancouver[2])}" if vancouver else part)
+            authors.append(f"{vancouver[1]}, {' '.join(vancouver[2].replace(' ', ''))}" if vancouver else part)
     return authors
 
 
@@ -452,11 +453,21 @@ def parse_reference(raw):
     if gb:
         prefix = text[:gb.start()].strip()
         parts = FIELD_SEPARATOR.split(prefix, maxsplit=1)
+        # In GB/T, undotted initials may sit immediately before the author-list period.
+        first_period = re.match(r"([^.!?。！？．]*\b[A-Z])\.\s+(?![A-Z]\.)", prefix)
+        if first_period and all(NAMES_LAST_FIRST.fullmatch(name.strip()) for name in first_period[1].split(",")):
+            parts = [first_period[1], prefix[first_period.end():]]
         title = parts[-1].strip() or None
         authors = _formatted_authors(parts[0]) if len(parts) > 1 else []
-        publication = text[gb.end():]
-        venue = _venue(publication)
-        year = _year(publication)
+        publication = text[gb.end():].lstrip()
+        if gb[1].upper() == "C" and publication.startswith("//"):
+            conference = publication[2:]
+            date = next(reversed(list(GB_CONFERENCE_YEAR.finditer(conference))), None)
+            venue = conference[:date.start() if date else None].strip(" .．。,:：;；") or None
+            year = int(date[1]) if date else None
+        else:
+            venue = _venue(publication)
+            year = _year(publication)
     elif quoted and (not apa or quoted.start() < apa.start()):
         title = quoted.group(1).strip(" .．,，") or None
         prefix = text[:quoted.start()].strip(" ,，")
@@ -685,6 +696,7 @@ VENUE_ALIASES = {
     "neurips": {"neural", "information", "processing", "systems"},
 }
 NEURIPS = VENUE_ALIASES["neurips"]
+VENUE_CONFLICT = "发表刊物与匹配记录有差异。"
 
 
 def _venue_tokens(value):
@@ -704,10 +716,30 @@ def _same_venue(left, right):
         return False
     if left_tokens == right_tokens:
         return True
-    for raw, abbreviated, expanded in ((left, left_tokens, right_tokens), (right, right_tokens, left_tokens)):
+    workshop_words = {"workshop", "workshops"}
+    if bool(workshop_words.intersection(left_tokens)) != bool(workshop_words.intersection(right_tokens)):
+        return False
+    for raw, abbreviated, full_name, expanded in (
+        (left, left_tokens, right, right_tokens), (right, right_tokens, left, left_tokens)
+    ):
         if len(abbreviated) == 1 and abbreviated[0] in VENUE_ALIASES:
             target = VENUE_ALIASES[abbreviated[0]]
             return target.issubset(expanded) or any(target == VENUE_ALIASES.get(token) for token in expanded)
+        if len(abbreviated) > 1 and all(token in VENUE_ALIASES for token in abbreviated):
+            # A proceedings volume label is separate from the event and its tracks.
+            event = re.sub(r",?\s+volume\s+\d+(?:\s*\((?:long and short|long|short) papers\))?\s*$",
+                           "", full_name, flags=re.I)
+            event_tokens = [token for token in _venue_tokens(event) if token != "for"]
+            offset = 0
+            for alias in abbreviated:
+                words = VENUE_ALIASES[alias]
+                end = offset + len(words)
+                if words != set(event_tokens[offset:end]):
+                    break
+                offset = end
+            else:
+                if offset == len(event_tokens):
+                    return True
         if len(expanded) >= 3 and raw.isupper() and _venue_acronym(raw) == "".join(token[0] for token in expanded):
             return True
         if len(abbreviated) >= 3 and len(abbreviated) == len(expanded) and all(
@@ -774,7 +806,7 @@ def _metrics(parsed, candidate):
     claimed_venue, indexed_venue = parsed["venue"], candidate.get("venue")
     if (claimed_venue and indexed_venue and not _cross_script_venues(claimed_venue, indexed_venue)
             and _different_venue(claimed_venue, indexed_venue)):
-        issues.append("发表刊物与匹配记录有差异。")
+        issues.append(VENUE_CONFLICT)
     return {
         "score": round(score, 4),
         "title_similarity": round(title, 4),
@@ -832,6 +864,12 @@ def _title_evidence(parsed, candidate):
     return year and venue
 
 
+def preprint_needs_publication_record(candidate):
+    return (not candidate["matched_identifiers"] and _is_preprint(candidate)
+            and candidate["exact_title"] and candidate["first_author_match"] == 2
+            and candidate["metadata_issues"] == [VENUE_CONFLICT])
+
+
 def classify(parsed, ranked, raw=""):
     claimed_ids = {key for key, value in _record_identifiers(parsed).items() if value}
     local_review = not claimed_ids and CJK.search(parsed["title"] or raw or parsed["venue"] or "")
@@ -846,6 +884,8 @@ def classify(parsed, ranked, raw=""):
     plausible = not best.get("is_retraction_notice") and (title >= 0.88 or (title >= 0.75 and corroborated))
     if not (identity or plausible):
         return fallback
+    if preprint_needs_publication_record(best):
+        return "manual_review"
     supported = _title_evidence(parsed, best)
     if not identity and supported and any(
         not candidate["metadata_issues"] and _title_evidence(parsed, candidate) for candidate in ranked[1:]

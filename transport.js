@@ -4,7 +4,7 @@
 (() => {
   const script = document.currentScript;
   const browserMode = script.dataset.engine === 'browser';
-  const workerUrl = new URL("web/worker.js?v=5308d65a1908", script.src);
+  const workerUrl = new URL("web/worker.js?v=313505f84eee", script.src);
   let worker = null;
   let nextId = 0;
   const pending = new Map();
@@ -45,7 +45,7 @@
 
   window.citationApi = {
     health: async () => browserMode
-      ? json({ processing_mode: 'browser', ok: true, llm_enabled: false, sources: ['crossref', 'openalex', 'datacite', 'europe_pmc', 'doaj', 'openaire', 'acl'] })
+      ? json({ processing_mode: 'browser', ok: true, llm_enabled: false, sources: ['crossref', 'openalex', 'datacite', 'europe_pmc', 'doaj', 'openaire', 'acl', 'ml_anthology'] })
       : fetch('./api/health', { signal: AbortSignal.timeout(5000) }),
     verify: async (payload) => browserMode
       ? runInBrowser(payload)

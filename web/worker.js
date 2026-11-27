@@ -6,6 +6,7 @@ const sources = [
   "backend/__init__.py",
   "backend/acl_catalog.py",
   "backend/doi_registry.py",
+  "backend/ml_catalog.py",
   "backend/analysis.py",
   "backend/llm.py",
   "backend/sources.py",

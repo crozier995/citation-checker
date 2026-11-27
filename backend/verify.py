@@ -69,10 +69,13 @@ async def verify_one(client, slots, data, row, duplicate):
                 status = "manual_review"
                 item["note"] = "部分检索未完成，已返回的记录中没有可靠匹配。"
             elif status == "manual_review":
-                item["note"] = (
-                    "候选记录需要更多题名、作者、年份或标识符证据才能确认。"
-                    if ranked else "已完成的检索未返回可核实的记录，可用 DOI 或补充书目信息后重试。"
-                )
+                if ranked and analysis.preprint_needs_publication_record(ranked[0]):
+                    item["note"] = "找到题名与第一作者相符的预印本，所引期刊或会议仍需正式出版记录佐证。"
+                else:
+                    item["note"] = (
+                        "候选记录需要更多题名、作者、年份或标识符证据才能确认。"
+                        if ranked else "已完成的检索未返回可核实的记录，可用 DOI 或补充书目信息后重试。"
+                    )
             item["verification_status"] = status
             item["candidates"] = ranked[:data.max_candidates]
             if status not in ("verified", "metadata_mismatch", "retracted"):
