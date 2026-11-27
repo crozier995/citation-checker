@@ -195,12 +195,17 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
 }
 .spinner::before { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
 .spinner::after {
+  /* Leave room outside the 1px track so the whole tip can straddle its centerline. */
+  inset: calc(0px - var(--spinner-tip-size));
+  --track-center: calc(var(--spinner-tip-size) + .5px);
+  --track-inner: calc(100% - var(--track-center) - var(--spinner-weight) / 2);
+  --track-outer: calc(100% - var(--track-center) + var(--spinner-weight) / 2);
   background:
-    radial-gradient(circle at 50% var(--spinner-tip-size), var(--spinner-tip) calc(var(--spinner-tip-size) - .5px), transparent var(--spinner-tip-size)),
+    radial-gradient(circle at 50% var(--track-center), var(--spinner-tip) calc(var(--spinner-tip-size) - .5px), transparent var(--spinner-tip-size)),
     conic-gradient(transparent calc(360deg - var(--spinner-sweep, 74deg)), currentColor 345deg, var(--spinner-tip) 360deg);
   mask:
-    radial-gradient(circle at 50% var(--spinner-tip-size), #000 calc(var(--spinner-tip-size) - .4px), transparent var(--spinner-tip-size)),
-    radial-gradient(farthest-side, transparent calc(100% - var(--spinner-weight) - .4px), #000 calc(100% - var(--spinner-weight) + .4px));
+    radial-gradient(circle at 50% var(--track-center), #000 calc(var(--spinner-tip-size) - .4px), transparent var(--spinner-tip-size)),
+    radial-gradient(farthest-side, transparent calc(var(--track-inner) - .4px), #000 calc(var(--track-inner) + .4px) calc(var(--track-outer) - .4px), transparent calc(var(--track-outer) + .4px));
   animation: search-turn 1.32s linear infinite, search-sweep .79s ease-in-out infinite alternate;
 }
 .primary:disabled:has(.spinner) { opacity: 1; background: #365872; }
