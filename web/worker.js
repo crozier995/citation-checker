@@ -4,6 +4,8 @@ const site = new URL("../", self.location.href);
 const runtime = new URL("runtime/", site);
 const sources = [
   "backend/__init__.py",
+  "backend/acl_catalog.py",
+  "backend/doi_registry.py",
   "backend/analysis.py",
   "backend/llm.py",
   "backend/sources.py",
@@ -19,8 +21,14 @@ async function initialize() {
   const pyodide = await loadPyodide({ indexURL: runtime.href });
   await Promise.all([
     pyodide.loadPackage(packages),
+    fetch(new URL('rispy-0.10.0-py3-none-any.whl', runtime)).then(async (response) => {
+      if (!response.ok) throw new Error(`Unable to load RIS parser: HTTP ${response.status}`);
+      pyodide.unpackArchive(await response.arrayBuffer(), 'zip', { extractDir: pyodide.FS.cwd() });
+    }),
     Promise.all(sources.map(async (path) => {
-      const response = await fetch(new URL(path, site));
+      const url = new URL(path, site);
+      url.search = self.location.search;
+      const response = await fetch(url);
       if (!response.ok) throw new Error(`Unable to load ${path}: HTTP ${response.status}`);
       return [path, new Uint8Array(await response.arrayBuffer())];
     })).then((files) => {

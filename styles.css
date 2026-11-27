@@ -136,6 +136,12 @@ textarea:focus { border-color: #436b89; outline: 2px solid #436b89; outline-offs
 textarea[readonly] { background: #eef2f5; }
 textarea[aria-invalid='true'] { border-color: var(--accent); }
 .hint { margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.58; }
+.format-help { margin-top: 6px; font-size: 13px; }
+.format-help summary { width: fit-content; color: var(--primary); cursor: pointer; }
+.format-help dl { margin: 8px 0 0; padding: 10px 14px; border-left: 2px solid var(--border); }
+.format-help dt { font-weight: 650; }
+.format-help dd { margin: 2px 0 8px; color: var(--muted); }
+.format-help dd:last-child { margin-bottom: 0; }
 .claim-setting { padding: 10px 11px; border: 1px solid #dae3e9; border-radius: 7px; background: #f3f6f8; }
 .option-hint { margin: 1px 0 0 26px; }
 .check-option { display: flex; align-items: center; gap: 9px; width: fit-content; min-height: 24px; font-weight: 650; cursor: pointer; }

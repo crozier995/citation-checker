@@ -1,27 +1,16 @@
 """Shared verification pipeline for the website and its optional API service."""
 import asyncio
-import re
 import time
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import analysis, sources
+import httpx
 
-
-PREFIX = re.compile(r"^\s*(?:\[(\d{1,6})\]|\((\d{1,6})\)|（(\d{1,6})）|(\d{1,6})[.、](?!\d))\s*")
+from . import analysis, doi_registry, sources
 
 
 def split_references(text):
-    rows = []
-    for line in text.splitlines():
-        raw = line.strip()
-        marker = PREFIX.match(raw)
-        reference = raw[marker.end():].strip() if marker else raw
-        if not reference:
-            continue
-        index = int(next(n for n in marker.groups() if n)) if marker else len(rows) + 1
-        rows.append((index, raw, reference))
-    return rows
+    return analysis.split_references(text)
 
 
 def unchecked(reason):
@@ -31,9 +20,19 @@ def unchecked(reason):
 
 def base_item(index, raw):
     return {"index": index, "raw": raw, "parsed": {"title": None, "authors": [], "year": None,
-            "venue": None, "doi": None, "arxiv_id": None, "url": None}, "verification_status": "error",
+            "venue": None, "doi": None, "arxiv_id": None, "pmid": None, "pmcid": None, "acl_id": None, "url": None},
+            "verification_status": "error",
             "claim": unchecked("未完成书目核验。"), "best_match": None, "candidates": [],
-            "suggested_reference": "", "source_links": [], "source_warnings": [], "note": ""}
+            "suggested_reference": "", "source_links": [], "doi_registry_url": None,
+            "source_warnings": [], "note": ""}
+
+
+def _catalog_query(parsed):
+    acl_id = parsed.get("acl_id")
+    return " ".join(str(value) for value in (
+        parsed["title"], *parsed["authors"], parsed["year"], parsed["venue"], parsed["doi"],
+        parsed.get("arxiv_id"), parsed.get("pmid"), parsed.get("pmcid"), f"ACL: {acl_id}" if acl_id else None,
+    ) if value)
 
 
 async def verify_one(client, slots, data, row, duplicate):
@@ -41,24 +40,39 @@ async def verify_one(client, slots, data, row, duplicate):
     item = base_item(index, raw)
     try:
         async with slots:
-            if len(reference) > 5000 or any(ord(c) < 32 and c != "\t" for c in reference):
+            structured = analysis.is_structured_reference(reference)
+            if (len(reference) > 5000 and not structured) or any(ord(c) < 32 and c not in "\n\t" for c in reference):
                 item["note"] = "本条含控制字符或超过 5000 字符，请检查粘贴内容。"
                 return item
-            parsed = await analysis.parse_with_llm(client, reference)
+            parsed = analysis.parse_reference(reference) if structured else await analysis.parse_with_llm(client, reference)
             item["parsed"] = parsed
-            if analysis.classify(parsed, [], reference) == "manual_review":
-                item.update(verification_status="manual_review", note="中文文献缺少 DOI，请在期刊或图书馆目录中核对。")
+            query = _catalog_query(parsed) if structured else reference
+            if not query:
+                item.update(verification_status="manual_review", note="请检查导出条目的格式或补充题名、作者或文献标识符。")
                 return item
-            hits, warnings, successes = await sources.search(client, reference, parsed)
+            hits, warnings, successes = await sources.search(client, query, parsed)
             item["source_warnings"] = warnings
-            if not successes:
-                item["note"] = "本轮学术来源均未完成检索，请稍后重试。"
-                return item
             ranked = analysis.rank_matches(parsed, hits)
             status = analysis.classify(parsed, ranked, reference)
-            if status == "not_found" and warnings:
+            if parsed.get("doi") and not any(candidate["doi_match"] for candidate in ranked):
+                try:
+                    item["doi_registry_url"] = await doi_registry.resolve(client, parsed["doi"])
+                except (httpx.HTTPError, ValueError):
+                    warnings.append("DOI 注册记录暂时无法查询。")
+            if item["doi_registry_url"]:
+                status = "metadata_mismatch" if status == "metadata_mismatch" else "manual_review"
+                item["note"] = "DOI 已登记，尚需到出版方核对题名和作者。"
+            elif not successes:
+                item["note"] = "本轮学术来源均未完成检索，请稍后重试。"
+                return item
+            elif status == "not_found" and warnings:
                 status = "manual_review"
                 item["note"] = "部分检索未完成，已返回的记录中没有可靠匹配。"
+            elif status == "manual_review":
+                item["note"] = (
+                    "候选记录需要更多题名、作者、年份或标识符证据才能确认。"
+                    if ranked else "已完成的检索未返回可核实的记录，可用 DOI 或补充书目信息后重试。"
+                )
             item["verification_status"] = status
             item["candidates"] = ranked[:data.max_candidates]
             if status not in ("verified", "metadata_mismatch", "retracted"):
@@ -91,8 +105,9 @@ async def run_verification(client, slots, data):
     rows = split_references(data.references_text)
     if not rows:
         raise ValueError("请至少提供一条参考文献")
+    input_count = len(rows)
     numbers = Counter(row[0] for row in rows)
-    note = f"输入共 {len(rows)} 条，本次仅核验前 20 条。" if len(rows) > 20 else ""
+    note = f"输入共 {input_count} 条，本次仅核验前 20 条。" if input_count > 20 else ""
     rows = rows[:20]
     tasks = [asyncio.create_task(verify_one(client, slots, data, row, numbers[row[0]] > 1)) for row in rows]
     try:
@@ -114,5 +129,6 @@ async def run_verification(client, slots, data):
     summary = {s: counts[s] for s in ("verified", "not_found", "metadata_mismatch", "retracted", "manual_review", "error")}
     summary.update(total=len(items), claim_issues=sum(i["claim"]["status"] in
                    ("not_supported", "partially_supported") for i in items))
-    return {"summary": summary, "items": items, "elapsed_ms": round((time.monotonic() - started) * 1000),
+    return {"summary": summary, "items": items, "input_count": input_count,
+            "elapsed_ms": round((time.monotonic() - started) * 1000),
             "llm_enabled": analysis.llm_enabled(), "checked_at": datetime.now(timezone.utc).isoformat(), "note": note}

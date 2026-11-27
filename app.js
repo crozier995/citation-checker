@@ -19,10 +19,11 @@ const CLAIM = {
 };
 const CLAIM_SCOPE = '启用摘要核验时，每条文献取正文中最先匹配的至多两句，合并判断。';
 const BROWSER_SCOPE = '正文留在当前页面。每条文献最多关联正文中最先匹配的两句，可展开摘要人工核对。';
-const REFERENCE_PREFIX = /^\s*(?:\[\p{Nd}{1,6}\]|\(\p{Nd}{1,6}\)|（\p{Nd}{1,6}）|\p{Nd}{1,6}[.、](?!\p{Nd}))\s*/u;
+const REFERENCE_PREFIX = /^\s*(?:[\[［【]\p{Nd}{1,6}[\]］】]|[（(]\p{Nd}{1,6}[）)]|\p{Nd}{1,6}[.．、)）](?!\p{Nd}))\s*/u;
 const SOURCE = {
   crossref: 'Crossref', openalex: 'OpenAlex', arxiv: 'arXiv', datacite: 'DataCite',
-  semantic_scholar: 'Semantic Scholar', acl: 'ACL Anthology',
+  semantic_scholar: 'Semantic Scholar', acl: 'ACL Anthology', europe_pmc: 'Europe PMC',
+  doaj: 'DOAJ', openaire: 'OpenAIRE',
 };
 const byId = (id) => document.getElementById(id);
 const form = byId('verify-form');
@@ -67,8 +68,19 @@ function values() {
   return request;
 }
 
-function referenceCount() {
-  return references.value.split(/[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).filter((line) => line.replace(REFERENCE_PREFIX, '').trim()).length;
+function updateReferenceCount(knownCount) {
+  const text = references.value.trim();
+  const lines = text.split(/\r?\n/).filter(line => line.trim());
+  // A wrapped or exported reference may occupy many lines. Only show unambiguous counts while typing.
+  let count = knownCount;
+  if (count === undefined && (!lines.length || lines.every(line => REFERENCE_PREFIX.test(line)))) {
+    count = lines.filter(line => line.replace(REFERENCE_PREFIX, '').trim()).length;
+  } else if (count === undefined && lines.length === 1 && !/^[@{\[]/.test(text)) {
+    count = 1;
+  }
+  byId('reference-count').textContent = count === undefined ? '每次最多 20 条'
+    : count > 20 ? `${count} 条 · 取前 20 条` : `${count} / 20 条`;
+  byId('reference-count').dataset.over = String(count > 20);
 }
 
 function sourceName(value) {
@@ -119,9 +131,7 @@ async function checkHealth() {
 }
 
 function updateInput() {
-  const count = referenceCount();
-  byId('reference-count').textContent = count > 20 ? `${count} 条 · 取前 20 条` : `${count} / 20 条`;
-  byId('reference-count').dataset.over = String(count > 20);
+  updateReferenceCount();
   byId('example-note').hidden = !references.value.includes('Quantum-Enhanced Attention for Low-Resource Neural Machine Translation');
   updateReportNote();
   updateClaimHint();
@@ -187,7 +197,7 @@ function messageState(title, message, loading = false) {
 async function verify() {
   if (busy) return;
   const request = values();
-  if (!referenceCount()) {
+  if (!references.value.split(/\r?\n/).some(line => line.replace(REFERENCE_PREFIX, '').trim())) {
     setError('请至少提供一条参考文献。', true);
     references.focus();
     return;
@@ -207,6 +217,7 @@ async function verify() {
     if (!Array.isArray(data?.items) || !data.items.length || !data.summary) throw new Error('Invalid report');
     const mode = data.processing_mode || processingMode || 'server';
     renderReport(data, mode);
+    updateReferenceCount(data.input_count ?? (data.note ? undefined : data.items.length));
     setServiceState(Boolean(data.llm_enabled), mode);
     submitted = JSON.stringify(request);
     report = data;
@@ -529,6 +540,24 @@ function renderItem(item, assessedStatus) {
   if (claim) row.append(renderClaim(claim, assessedStatus, match?.abstract));
   if (item.suggested_reference) row.append(renderSuggestion(item.suggested_reference));
   if (item.note) row.append(element('p', 'notice', item.note));
+  if (item.doi_registry_url) {
+    const registry = urlLink(item.doi_registry_url, '通过已登记的 DOI 查看原文记录 ↗');
+    if (registry) row.append(registry);
+  }
+  if (['not_found', 'manual_review', 'error'].includes(item.verification_status) && item.parsed?.title) {
+    const title = item.parsed.title;
+    const links = element('div', 'links');
+    links.append(element('span', 'small', '按题名继续查找'));
+    const catalogs = [['Google 学术', 'https://scholar.google.com/scholar', 'q'],
+      ['Semantic Scholar', 'https://www.semanticscholar.org/search', 'q']];
+    if (/\p{Script=Han}/u.test(title)) catalogs.unshift(['百度学术', 'https://xueshu.baidu.com/s', 'wd']);
+    for (const [name, path, key] of catalogs) {
+      const query = new URL(path);
+      query.searchParams.set(key, title);
+      links.append(urlLink(query.href, name));
+    }
+    row.append(links);
+  }
   for (const warning of item.source_warnings || item.warnings || []) row.append(element('p', 'warning', warning));
   const alternatives = (item.candidates || []).filter((candidate) => !sameMatch(candidate, match));
   const detailLinks = element('div', 'reference-details');
@@ -557,8 +586,7 @@ function renderMatch(match, sourceLinks) {
   const authorLine = authors.slice(0, 3).join('、') + (authors.length > 3 ? ' 等' : '');
   const fields = [authorLine, match.year, match.venue].filter(Boolean);
   const source = (Array.isArray(match.source) ? match.source : [match.source]).filter(Boolean).map(sourceName).join('、');
-  const score = percentage(match.score);
-  const matchDetails = [source, score ? `匹配度 ${score}` : ''].filter(Boolean);
+  const matchDetails = [source, matchEvidence(match)].filter(Boolean);
   section.append(heading);
   if (fields.length) section.append(element('p', 'metadata', fields.join(' · ')));
   if (matchDetails.length) section.append(element('p', 'metadata', matchDetails.join(' · ')));
@@ -580,6 +608,18 @@ function renderMatch(match, sourceLinks) {
   }
   if (links.childElementCount) section.append(links);
   return section;
+}
+
+function matchEvidence(match) {
+  if (!match) return '';
+  const ids = { doi: 'DOI', arxiv: 'arXiv', pmid: 'PMID', pmcid: 'PMCID', acl: 'ACL Anthology 编号' };
+  const fields = (match.matched_identifiers || []).map(id => ids[id]).filter(Boolean);
+  if (match.exact_title) fields.push('题名');
+  if (match.first_author_match === 2) fields.push('第一作者');
+  else if (match.first_author_match === 1) fields.push('第一作者姓氏');
+  if (match.exact_year) fields.push('年份');
+  if (match.venue_match) fields.push('刊会');
+  return fields.length ? `${fields.join('、')}一致` : '';
 }
 
 function renderClaim(claim, status, abstract) {
@@ -628,7 +668,7 @@ function details(label, content) {
 function renderCandidates(alternatives) {
   const list = element('ul', 'candidate-list');
   for (const option of alternatives) {
-    const title = [option.title || '未提供题名', option.year, percentage(option.score)].filter(Boolean).join(' · ');
+    const title = [option.title || '未提供题名', option.year, matchEvidence(option)].filter(Boolean).join(' · ');
     const entry = element('li', '', title);
     const link = urlLink(doiUrl(option.doi) || option.url, option.doi || '查看记录');
     if (link) entry.append(' · ', link);
@@ -641,7 +681,9 @@ function renderParsed(parsed) {
   const table = element('dl');
   for (const [label, value] of [
     ['题名', parsed.title], ['作者', parsed.authors?.join('、')], ['年份', parsed.year],
-    ['期刊或会议', parsed.venue], ['DOI', parsed.doi], ['arXiv ID', parsed.arxiv_id], ['网址', parsed.url],
+    ['期刊或会议', parsed.venue], ['DOI', parsed.doi], ['arXiv ID', parsed.arxiv_id],
+    ...[['PMID', parsed.pmid], ['PMCID', parsed.pmcid], ['ACL Anthology', parsed.acl_id]].filter(([, id]) => id),
+    ['网址', parsed.url],
   ]) {
     table.append(element('dt', '', label), element('dd', '', value || '—'));
   }
@@ -685,6 +727,7 @@ function markdownReport(data, mode) {
       const url = safeUrl(value);
       if (url) lines.push(`- **撤稿相关记录** <${url.href}>`);
     }
+    field('匹配依据', matchEvidence(match));
     for (const issue of match?.metadata_issues || []) field('书目差异', issue);
     field('语义核验', CLAIM[claimStatus(item, data.llm_enabled)]);
     field('正文原句', claim?.context);
@@ -693,6 +736,7 @@ function markdownReport(data, mode) {
     field('待补充', claim?.missing);
     field('建议引文', item.suggested_reference);
     field('核验说明', item.note);
+    if (safeUrl(item.doi_registry_url)) field('DOI 登记链接', item.doi_registry_url);
     for (const warning of item.source_warnings || item.warnings || []) field('来源提示', warning);
   }
   return `${lines.join('\n')}\n`;

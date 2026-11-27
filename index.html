@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#e5ebef">
   <meta name="description" content="逐条核对参考文献的书目信息和撤稿记录，查看公开学术索引与摘要证据。">
   <title>引文核验 · Citation Checker</title>
-  <link rel="stylesheet" href="./styles.css?v=b839b240aba5">
+  <link rel="stylesheet" href="./styles.css?v=21ebf3cf83c1">
   <link rel="stylesheet" href="./report-nav.css?v=90bf8b737aab">
   <link id="lens-motion-source" rel="preload" as="image" type="image/webp" href="./citation-lens-drift.webp?v=b6d169c74eb0" fetchpriority="low">
-  <script src="./transport.js?v=a797df57b633" data-engine="browser" defer></script>
-  <script src="./app.js?v=9f2a48048ca5" defer></script>
+  <script src="./transport.js?v=4074d31a7c4f" data-engine="browser" defer></script>
+  <script src="./app.js?v=17b0bd6c3bca" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -55,8 +55,15 @@
               <label for="references">参考文献</label>
               <span class="field-meta" id="reference-count">0 / 20 条</span>
             </div>
-            <textarea id="references" name="references_text" rows="6" maxlength="100000" required aria-describedby="references-hint form-error" placeholder="粘贴参考文献，一行一条。&#10;例如 [1] 作者. (年份). 题名. 期刊. DOI"></textarea>
-            <p id="references-hint" class="hint">支持 DOI、APA、IEEE 和常见 GB/T 7714 写法。</p>
+            <textarea id="references" name="references_text" rows="6" maxlength="100000" required aria-describedby="references-hint form-error" placeholder="粘贴参考文献、文献编号或文献管理器导出的记录。&#10;例如 [1] Devlin et al. (2019). BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding."></textarea>
+            <p id="references-hint" class="hint">可粘贴中英文引文、DOI 或文献管理器导出的记录。</p>
+            <details class="format-help"><summary>支持哪些写法？</summary>
+              <dl>
+                <dt>参考文献</dt><dd>常见 GB/T 7714、APA、IEEE、Vancouver。多条引文可保留原编号；无编号时建议一行一条。</dd>
+                <dt>文献编号</dt><dd>DOI、arXiv、PMID、PMCID、ACL Anthology 编号或对应链接，例如 <code>PMID: 31452104</code>。</dd>
+                <dt>导出记录</dt><dd>直接粘贴 BibTeX、RIS、CSL-JSON 或 PubMed（.nbib）内容，可以一次提交多条。</dd>
+              </dl>
+            </details>
           </div>
           <div class="field">
             <div class="field-heading">
@@ -124,7 +131,7 @@
     </div>
 
     <footer class="frame footer">
-      <div><span class="footer-label">学术数据源</span><span id="source-names">Crossref · OpenAlex</span></div>
+      <div><span class="footer-label">学术数据源</span><span id="source-names">Crossref · OpenAlex · DataCite · Europe PMC · OpenAIRE · DOAJ · ACL Anthology</span></div>
       <p>公开索引覆盖有限，未找到的文献仍可向出版方或图书馆核对。</p>
     </footer>
   </main>

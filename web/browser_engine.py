@@ -10,10 +10,11 @@ from pyodide.ffi import JsException
 from pyodide.http import pyfetch
 
 from backend.verify import run_verification
+from backend.sources import BROWSER_HOSTS
 
 
 class BrowserTransport(httpx.AsyncBaseTransport):
-    hosts = {"api.crossref.org", "api.openalex.org", "api.datacite.org"}
+    hosts = BROWSER_HOSTS
 
     async def handle_async_request(self, request):
         url = request.url
