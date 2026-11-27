@@ -58,7 +58,7 @@ function values() {
 }
 
 function referenceCount() {
-  const prefix = /^\s*(?:\[\d{1,6}\]|\(\d{1,6}\)|（\d{1,6}）|\d{1,6}[.、](?!\d))\s*/;
+  const prefix = /^\s*(?:\[\p{Nd}{1,6}\]|\(\p{Nd}{1,6}\)|（\p{Nd}{1,6}）|\p{Nd}{1,6}[.、](?!\p{Nd}))\s*/u;
   return references.value.split(/[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).filter((line) => line.replace(prefix, '').trim()).length;
 }
 
@@ -151,7 +151,7 @@ function setError(message, invalid = false) {
 
 function setBusy(value) {
   busy = value;
-  results.setAttribute('aria-busy', String(value));
+  resultContent.setAttribute('aria-busy', String(value && !report));
   for (const id of ['load-example', 'clear-button', 'submit-button', 'check-claim']) byId(id).disabled = value;
   references.readOnly = value;
   body.readOnly = value;
