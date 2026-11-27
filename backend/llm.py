@@ -88,10 +88,11 @@ async def assess_claim(client, context, candidate):
     if not context:
         return _claim("not_checked", "", "正文未找到对应的引用标记。")
     abstract = (candidate.get("abstract") or "").strip()
+    if not llm_enabled():
+        reason = "未启用自动语义判断，可对照原句和摘要人工核对。" if abstract else "未启用自动语义判断，索引也未返回摘要。"
+        return _claim("not_checked", context, reason)
     if not abstract:
         return _claim("uncertain", context, "学术索引未返回可用摘要。", "需要摘要或全文。")
-    if not llm_enabled():
-        return _claim("uncertain", context, "语义模型未配置，可展开摘要并人工核对。")
     if len(context) > 4000 or len(abstract) > 12000:
         return _claim("uncertain", context, "正文引句或摘要超出语义核验长度。", "请缩短待核验原句或人工查阅原文。")
 
