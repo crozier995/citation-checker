@@ -618,9 +618,5 @@ byId('download-json').addEventListener('click', () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-byId('loader-motion').addEventListener('change', (event) => {
-  document.documentElement.dataset.loaderMotion = event.currentTarget.checked ? 'on' : 'off';
-});
-
 updateInput();
 void checkHealth();

@@ -150,7 +150,6 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
 }
 .form-error, .warning { border-color: var(--accent); color: #7e2e23; background: #f8eae4; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.motion-choice { display: none; }
 .primary, .secondary {
   display: inline-flex;
   align-items: center;
@@ -340,9 +339,4 @@ textarea[aria-invalid='true'] { border-color: var(--accent); }
   .metric dt { font-size: 12px; }
   .metric dd { font-size: 28px; }
   .export-actions .text-button { font-size: 12px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .motion-choice { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--muted); font-size: 13px; cursor: pointer; }
-  .motion-choice input { accent-color: var(--primary); }
-  html:not([data-loader-motion="on"]) .spinner::after { animation: none; }
 }
