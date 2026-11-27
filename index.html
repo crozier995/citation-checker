@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123729">
+  <meta name="description" content="逐条核对参考文献的书目信息和撤稿记录，查看公开学术索引与摘要证据。">
+  <title>引文核验 · Citation Checker</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./transport.js" data-engine="browser" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">引</span>
+        <div>
+          <div class="brand-name">引文核验</div>
+          <div class="brand-en" lang="en">Citation Checker</div>
+        </div>
+      </div>
+      <div class="service" id="service" data-state="pending">
+        <span class="service-dot" aria-hidden="true"></span>
+        <span id="service-label">正在连接核验服务</span>
+        <span class="service-divider" aria-hidden="true"></span>
+        <span id="llm-label">正在检查语义配置</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="frame intro">
+        <div class="intro-copy">
+          <h1 id="page-title">核验参考文献</h1>
+          <p>在公开学术索引中核对题名、作者、年份和撤稿记录。<br class="intro-break">附上带引用编号的正文，还可对照摘要证据。</p>
+        </div>
+        <img class="hero-art" src="./citation-desk.webp" alt="" width="860" height="420" fetchpriority="high">
+      </div>
+    </section>
+
+    <div class="frame workspace">
+      <section class="panel input-panel" aria-labelledby="input-heading">
+        <header class="panel-heading">
+          <h2 id="input-heading">待核验材料</h2>
+          <button type="button" id="load-example" class="text-button example-fill">加载示例 <span aria-hidden="true">↗</span></button>
+        </header>
+        <form id="verify-form" novalidate>
+          <div class="field">
+            <div class="field-heading">
+              <label for="references">参考文献</label>
+              <span class="field-meta" id="reference-count">0 / 20 条</span>
+            </div>
+            <textarea id="references" name="references_text" rows="6" maxlength="100000" required aria-describedby="references-hint form-error" placeholder="粘贴参考文献，一行一条。&#10;例如 [1] 作者. (年份). 题名. 期刊. DOI"></textarea>
+            <p id="references-hint" class="hint">支持 DOI、APA、IEEE 和常见 GB/T 7714 写法。</p>
+          </div>
+          <div class="field">
+            <div class="field-heading">
+              <label for="body-text">论文正文</label>
+              <span class="field-meta">可选</span>
+            </div>
+            <textarea id="body-text" name="body_text" rows="4" maxlength="200000" aria-describedby="body-hint" placeholder="粘贴论文段落，保留与文献对应的 [1] 等编号。"></textarea>
+            <p id="body-hint" class="hint">支持 [1]、[1, 2] 和 [1–3] 等编号。</p>
+          </div>
+          <div class="claim-setting">
+            <label class="check-option"><input id="check-claim" name="check_claim" type="checkbox" aria-describedby="claim-setting" checked> 根据摘要检查原句</label>
+            <p id="claim-setting" class="hint option-hint">引文检索信息发往公开学术索引。模型启用后可接收引文及用于检查的正文原句和摘要。</p>
+          </div>
+          <p id="example-note" class="notice" hidden>示例第 2 条为虚构文献，仅用于演示检索结果。</p>
+          <p id="form-error" class="form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" id="submit-button" class="primary"><span id="submit-icon" class="search-icon" aria-hidden="true"></span><span id="submit-label">开始核验</span></button>
+            <button type="button" id="clear-button" class="secondary">清空</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel result-panel" id="results" aria-labelledby="results-heading" aria-busy="false">
+        <header class="panel-heading result-heading">
+          <h2 id="results-heading" tabindex="-1">核验报告</h2>
+          <div id="export-actions" class="export-actions" hidden>
+            <button type="button" id="copy-report" class="text-button">复制报告</button>
+            <button type="button" id="download-json" class="text-button">下载 JSON <span aria-hidden="true">↓</span></button>
+          </div>
+        </header>
+        <div id="result-content" class="result-content">
+          <div class="empty-state">
+            <div class="citation-mark" aria-hidden="true"><span class="citation-sheet"><span class="citation-brackets">[ ]</span><i></i><i></i><i></i></span></div>
+            <h3>等待提交参考文献</h3>
+            <p>提交参考文献后，在这里查看匹配记录、来源和摘要证据。</p>
+            <button type="button" id="try-example" class="secondary example-button">用示例试一次 <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <p id="screen-status" class="sr-only" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <footer class="frame footer">
+      <div><span class="footer-label">学术数据源</span><span id="source-names">Crossref · OpenAlex</span></div>
+      <p>公开索引覆盖有限，未找到的文献仍可向出版方或图书馆核对。</p>
+    </footer>
+  </main>
+</body>
+</html>

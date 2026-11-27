@@ -1,0 +1,1 @@
+"""Citation Checker local service."""
