@@ -1,0 +1,104 @@
+.workspace-sidebar {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.report-index {
+  position: sticky;
+  top: 16px;
+  margin-top: 18px;
+}
+
+.report-index-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 17px;
+  border-radius: inherit;
+  font: 700 21px/1.3 var(--serif);
+  list-style: none;
+  cursor: pointer;
+}
+
+.report-index-heading::-webkit-details-marker { display: none; }
+
+.report-index-heading::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.report-index[open] .report-index-heading::after { transform: rotate(225deg); }
+
+#report-index-count {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: 500 12px/1.4 var(--sans);
+  text-align: right;
+}
+
+.report-index-list {
+  max-height: clamp(116px, calc(100dvh - 106px), 420px);
+  padding: 6px 11px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.report-index-list li + li { border-top: 1px solid var(--border); }
+
+.report-index-link {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.report-index-link:hover,
+.report-index-link:focus-visible { background: var(--paper); }
+
+.report-index-link:focus-visible { outline-offset: -2px; }
+
+.report-index-number {
+  min-width: 2ch;
+  color: var(--accent);
+  font: 700 13px/1 Georgia, var(--serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-index-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.result-item[id^='citation-result-'] { scroll-margin-top: 18px; }
+.result-item[id^='citation-result-']:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (max-width: 820px) {
+  .workspace-sidebar { display: contents; }
+  .report-index { z-index: 2; top: 8px; margin-top: 0; scroll-margin-top: 8px; }
+  .report-index-heading { min-height: 48px; padding-inline: 13px; font-size: 18px; }
+  .report-index-list { max-height: min(45dvh, 320px); }
+  .result-item[id^='citation-result-'] { scroll-margin-top: 72px; }
+}

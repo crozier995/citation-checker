@@ -19,6 +19,7 @@ const CLAIM = {
 };
 const CLAIM_SCOPE = '启用摘要核验时，每条文献取正文中最先匹配的至多两句，合并判断。';
 const BROWSER_SCOPE = '正文留在当前页面。每条文献最多关联正文中最先匹配的两句，可展开摘要人工核对。';
+const REFERENCE_PREFIX = /^\s*(?:\[\p{Nd}{1,6}\]|\(\p{Nd}{1,6}\)|（\p{Nd}{1,6}）|\p{Nd}{1,6}[.、](?!\p{Nd}))\s*/u;
 const SOURCE = {
   crossref: 'Crossref', openalex: 'OpenAlex', arxiv: 'arXiv', datacite: 'DataCite',
   semantic_scholar: 'Semantic Scholar', acl: 'ACL Anthology',
@@ -28,8 +29,11 @@ const form = byId('verify-form');
 const references = byId('references');
 const body = byId('body-text');
 const checkClaim = byId('check-claim');
-const results = byId('results');
 const resultContent = byId('result-content');
+const reportIndex = byId('report-index');
+const indexHeading = reportIndex.querySelector('summary');
+const indexList = byId('report-index-list');
+const compactReport = window.matchMedia('(max-width: 820px)');
 const initialResults = resultContent.firstElementChild.cloneNode(true);
 const exportActions = byId('export-actions');
 const screenStatus = byId('screen-status');
@@ -58,8 +62,7 @@ function values() {
 }
 
 function referenceCount() {
-  const prefix = /^\s*(?:\[\p{Nd}{1,6}\]|\(\p{Nd}{1,6}\)|（\p{Nd}{1,6}）|\p{Nd}{1,6}[.、](?!\p{Nd}))\s*/u;
-  return references.value.split(/[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).filter((line) => line.replace(prefix, '').trim()).length;
+  return references.value.split(/[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).filter((line) => line.replace(REFERENCE_PREFIX, '').trim()).length;
 }
 
 function sourceName(value) {
@@ -201,9 +204,9 @@ async function verify() {
     failed = false;
     exportActions.hidden = false;
     screenStatus.textContent = `核验完成，共处理 ${data.items.length} 条参考文献。`;
-    if (window.matchMedia('(max-width: 820px)').matches) {
-      byId('results-heading').focus({ preventScroll: true });
-      results.scrollIntoView({ block: 'start' });
+    if (compactReport.matches) {
+      indexHeading.focus({ preventScroll: true });
+      reportIndex.scrollIntoView({ block: 'start' });
     }
   } catch (error) {
     const timeout = error.name === 'TimeoutError' || error.name === 'AbortError';
@@ -280,6 +283,7 @@ function reportMetrics(data) {
     if (item.verification_status !== 'verified' || flagged) review++;
   }
   return {
+    review,
     main: [['文献总数', summaryCount(data, 'total')], ['需复核', review], ['摘要已判定', assessed]],
     bibliography: Object.entries(VERDICT).map(([key, label]) => `${label} ${summaryCount(data, key)}`),
     coverage: [
@@ -319,8 +323,38 @@ function renderReport(data, mode) {
   if (data.note) overview.append(element('p', 'notice report-note', data.note));
   const list = element('ol', 'item-list');
   list.setAttribute('aria-label', '逐条核验结果');
-  for (const item of data.items) list.append(renderItem(item, claimStatus(item, data.llm_enabled)));
+  const links = [];
+  for (const [position, item] of data.items.entries()) {
+    const claim = claimStatus(item, data.llm_enabled);
+    const row = renderItem(item, claim);
+    row.id = `citation-result-${position + 1}`;
+    row.tabIndex = -1;
+    list.append(row);
+    links.push(renderIndexEntry(item, claim, row.id));
+  }
   resultContent.replaceChildren(overview, list);
+  indexList.replaceChildren(...links);
+  indexList.scrollTop = 0;
+  byId('report-index-count').textContent = `${data.items.length} 条 · ${stats.review} 条需复核`;
+  if (reportIndex.hidden) reportIndex.open = !compactReport.matches;
+  reportIndex.hidden = false;
+}
+
+function renderIndexEntry(item, claim, target) {
+  const entry = element('li');
+  const button = element('button', 'report-index-link');
+  button.type = 'button';
+  button.setAttribute('aria-controls', target);
+  const title = item.best_match?.title || item.parsed?.title
+    || item.raw.replace(REFERENCE_PREFIX, '').trim() || '参考文献';
+  const label = element('span', 'report-index-title', title);
+  label.title = title;
+  const claimNeedsReview = item.verification_status === 'verified'
+    && (claim === 'partially_supported' || claim === 'not_supported');
+  const chip = claimNeedsReview ? statusChip(claim, CLAIM) : statusChip(item.verification_status, VERDICT);
+  button.append(element('span', 'report-index-number', `[${item.index}]`), label, chip);
+  entry.append(button);
+  return entry;
 }
 
 function renderItem(item, assessedStatus) {
@@ -548,6 +582,8 @@ byId('clear-button').addEventListener('click', () => {
   submitted = '';
   failed = false;
   exportActions.hidden = true;
+  reportIndex.hidden = true;
+  indexList.replaceChildren();
   resultContent.replaceChildren(initialResults.cloneNode(true));
   screenStatus.textContent = '已清空核验材料和报告。';
   updateInput();
@@ -555,6 +591,17 @@ byId('clear-button').addEventListener('click', () => {
 });
 resultContent.addEventListener('click', (event) => {
   if (event.target.closest('#try-example') && loadExample()) void verify();
+});
+indexList.addEventListener('click', (event) => {
+  const button = event.target.closest('.report-index-link');
+  const row = button && byId(button.getAttribute('aria-controls'));
+  if (!row) return;
+  if (compactReport.matches) reportIndex.open = false;
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: 'start' });
+});
+compactReport.addEventListener('change', ({ matches }) => {
+  reportIndex.open = !matches;
 });
 byId('copy-report').addEventListener('click', (event) => {
   if (report) void copyText(markdownReport(report, reportMode), event.currentTarget);
@@ -569,6 +616,10 @@ byId('download-json').addEventListener('click', () => {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+byId('loader-motion').addEventListener('change', (event) => {
+  document.documentElement.dataset.loaderMotion = event.currentTarget.checked ? 'on' : 'off';
 });
 
 updateInput();

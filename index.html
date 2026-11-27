@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123729">
+  <meta name="theme-color" content="#e5ebef">
   <meta name="description" content="逐条核对参考文献的书目信息和撤稿记录，查看公开学术索引与摘要证据。">
   <title>引文核验 · Citation Checker</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./report-nav.css">
   <script src="./transport.js" data-engine="browser" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -41,6 +42,7 @@
     </section>
 
     <div class="frame workspace">
+      <div class="workspace-sidebar">
       <section class="panel input-panel" aria-labelledby="input-heading">
         <header class="panel-heading">
           <h2 id="input-heading">待核验材料</h2>
@@ -72,9 +74,20 @@
           <div class="actions">
             <button type="submit" id="submit-button" class="primary"><span id="submit-icon" class="search-icon" aria-hidden="true"></span><span id="submit-label">开始核验</span></button>
             <button type="button" id="clear-button" class="secondary">清空</button>
+            <label class="motion-choice"><input type="checkbox" id="loader-motion"> 显示转圈动效</label>
           </div>
         </form>
       </section>
+        <details class="panel report-index" id="report-index" hidden>
+          <summary class="report-index-heading">
+            <span>文献目录</span>
+            <span id="report-index-count"></span>
+          </summary>
+          <nav aria-label="核验报告文献目录">
+            <ul class="report-index-list" id="report-index-list"></ul>
+          </nav>
+        </details>
+      </div>
 
       <section class="panel result-panel" id="results" aria-labelledby="results-heading" aria-busy="false">
         <header class="panel-heading result-heading">
@@ -86,7 +99,7 @@
         </header>
         <div id="result-content" class="result-content">
           <div class="empty-state">
-            <div class="citation-mark" aria-hidden="true"><span class="citation-sheet"><span class="citation-brackets">[ ]</span><i></i><i></i><i></i></span></div>
+            <img class="citation-mark" src="./citation-empty.webp" alt="" width="320" height="260">
             <h3>等待提交参考文献</h3>
             <p>提交参考文献后，在这里查看匹配记录、来源和摘要证据。</p>
             <button type="button" id="try-example" class="secondary example-button">用示例试一次 <span aria-hidden="true">↗</span></button>
